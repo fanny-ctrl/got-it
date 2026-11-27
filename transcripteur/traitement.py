@@ -288,6 +288,31 @@ def rediger_synthese(modele: str, trame: str, contexte: str, texte: str, signale
                        "ni en ajouter :\n\n" + "\n\n---\n\n".join(notes))
 
 
+CONSIGNE_TITRE = ("Tu donnes un titre court à la note d'un rendez-vous d'avocat. Réponds par le titre seul, sur "
+                  "une seule ligne : 4 à 9 mots, en français, sans guillemets, sans point final, sans date. "
+                  "Commence par le nom du client s'il est donné, sinon directement par l'objet précis de l'entretien, sans écrire le mot client. Des mots séparés par des espaces. N'invente rien.")
+
+
+def nettoyer_titre(brut: str) -> str:
+    """La première ligne utile de la réponse du modèle, sans guillemets ni étoiles ; '' si elle ne vaut rien."""
+    for ligne in (brut or "").splitlines():
+        titre = ligne.strip().strip('"«»*#\'`’ ').removeprefix("Titre :").removeprefix("Titre:").strip().rstrip(".")
+        titre = " ".join(titre.replace("_", " ").split())
+        if len(titre) >= 4:
+            return titre[:90].rstrip(" ,;:-")
+    return ""
+
+
+def proposer_titre(modele: str, t, synthese: str) -> str:
+    """Un titre tiré du contenu de l'entretien, pour distinguer deux rendez-vous du même jour."""
+    contexte = f"Client : {t['client']}\n" if t["client"] else ""
+    try:
+        return nettoyer_titre(ollama_generer(modele, CONSIGNE_TITRE, contexte + "Note du rendez-vous :\n\n"
+                                             + synthese[:4000]))
+    except Exception:
+        return ""
+
+
 def invite_whisper(t, avocat: str) -> str:
     """Amorce donnée à Whisper : les noms propres attendus s'orthographient mieux."""
     morceaux = [f"Rendez-vous de {avocat}" if avocat else "Rendez-vous d'avocat"]
@@ -372,6 +397,12 @@ def traiter(tid: int) -> None:
             synthese = rediger_synthese(modele, trame, contexte_synthese(t, avocat), t["texte"], signaleur(conn, tid))
             maj(conn, tid, synthese=synthese, modele_ollama=modele)
             noter(conn, tid, f"synthèse rédigée sur ce PC par Ollama ({modele})")
+            if t["titre_auto"]:     # titre laissé par défaut : il est remplacé par l'objet de l'entretien
+                maj(conn, tid, etape="Choix du titre…")
+                titre = proposer_titre(modele, t, synthese)
+                if titre:
+                    maj(conn, tid, titre=titre, titre_auto=0)
+                    noter(conn, tid, f"titre proposé d'après le contenu : « {titre} » (modifiable)")
         terminer(conn, tid, "Terminé. La synthèse est un document de travail, à relire avant tout usage.")
     except Exception as erreur:
         message = str(erreur) or erreur.__class__.__name__

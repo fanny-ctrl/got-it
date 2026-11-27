@@ -114,7 +114,12 @@ def ranger(conn, tid: int) -> Path:
         raise RuntimeError("Il n'y a pas de synthèse à ranger (et le texte intégral n'est pas inclus : voir les "
                            "réglages).")
     contenu = rendu.en_word(t, proprietes(t, base.reglage(conn, "avocat")), avec_texte=avec_texte)
+    ancien = t["fichier_range"]
     chemin = dossier / nom_fichier(t)
+    numero = 2
+    while chemin.exists() and str(chemin) != ancien:    # ce nom est celui d'un autre rendez-vous : on n'écrase pas
+        chemin = dossier / nom_fichier(t).replace(".docx", f" ({numero}).docx")
+        numero += 1
     provisoire = chemin.with_suffix(".docx.partiel")
     try:
         provisoire.write_bytes(contenu)
@@ -123,7 +128,14 @@ def ranger(conn, tid: int) -> Path:
         provisoire.unlink(missing_ok=True)
         raise RuntimeError(f"Le fichier « {chemin.name} » est ouvert dans Word, ou le dossier refuse l'écriture : "
                            "fermez le document, puis recommencez.") from None
+    if ancien and ancien != str(chemin):     # titre changé : l'ancien fichier de ce rendez-vous est retiré
+        try:
+            if Path(ancien).parent == dossier:
+                Path(ancien).unlink(missing_ok=True)
+        except OSError:
+            pass
     with conn:
+        conn.execute("UPDATE transcriptions SET fichier_range = ? WHERE id = ?", (str(chemin), tid))
         base.journaliser(conn, tid, f"compte rendu Word rangé dans {dossier}"
                                     + (" (avec le texte intégral)" if avec_texte else " (synthèse seule)"))
     return chemin

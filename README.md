@@ -42,6 +42,7 @@ La fenêtre est celle de Microsoft Edge (présent sur tout Windows 10 ou 11) ou,
 
 1. **Réglages** (la première fois) : indiquez votre nom ; adaptez si vous le souhaitez la formule d'information et la trame de la synthèse.
 2. **Nouvel enregistrement** : donnez un titre, le client, les participants (leurs noms aident la transcription à les orthographier).
+   Le titre peut rester tel quel : une fois la synthèse rédigée, Got it! le remplace par l'objet de l'entretien, pour distinguer plusieurs rendez-vous du même jour. Il reste modifiable sur la fiche.
 3. **Informez le client et recueillez son accord**, puis cochez la case : sans elle, l'enregistrement ne démarre pas. L'heure de l'accord est inscrite au journal de la transcription.
 4. Choisissez **« Le micro seul »** ou **« Le micro et le son de l'ordinateur »**, puis « Enregistrer ». Deux barres de niveau montrent en direct que le micro et l'ordinateur sont bien captés.
    Pendant l'enregistrement, « Changer de micro ou de sortie » permet de passer à un autre micro ou à un casque, ou d'ajouter le son de l'ordinateur, sans rien arrêter.

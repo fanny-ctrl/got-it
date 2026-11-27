@@ -282,6 +282,11 @@ table.liste .date { white-space: nowrap; color: var(--discret); font-size: 13px;
 .teinte-gris { color: #8a8780; }
 
 /* ---------- fiche d'une transcription ---------- */
+.renommer { margin: -4px 0 18px; font-size: 13px; }
+.renommer summary { cursor: pointer; color: var(--laiton); width: max-content; }
+.renommer form { display: flex; gap: 10px; align-items: center; margin-top: 10px; max-width: 720px; }
+.renommer form input { margin-top: 0 !important; }
+.renommer form .bouton { white-space: nowrap; }
 .proprietes { display: grid; grid-template-columns: max-content 1fr; gap: 5px 24px; margin: 0 0 22px; font-size: 14px; }
 .proprietes dt { color: var(--discret); font-size: 11.5px; letter-spacing: 0.1em; text-transform: uppercase; padding-top: 3px; }
 .proprietes dd { margin: 0; }

@@ -10,6 +10,14 @@
       <h1>{{ t.titre }}</h1>
       <span class="statut teinte-{{ s.teinte }}">{{ s.nom }}</span>
     </div>
+    <details class="renommer">
+      <summary>Modifier le titre</summary>
+      <form class="formulaire" method="post" action="/t/{{ t.id }}/titre">
+        <input name="titre" value="{{ t.titre }}" maxlength="120" required aria-label="Titre">
+        <button class="bouton" type="submit">Enregistrer le titre</button>
+      </form>
+      {% if t.titre_auto %}<p class="discret">Ce titre est provisoire&nbsp;: une fois la synthèse rédigée, Got it! le remplacera par l'objet de l'entretien, sauf si vous le modifiez ici.</p>{% endif %}
+    </details>
     <dl class="proprietes">
       <dt>Date</dt><dd>{{ t.cree_le|date_fr(true) }}</dd>
       {% if t.client %}<dt>Client</dt><dd>{{ t.client }}</dd>{% endif %}

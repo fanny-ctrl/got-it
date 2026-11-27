@@ -77,6 +77,12 @@ def preparer() -> None:
     conn = connexion()
     with conn:
         conn.executescript(SCHEMA)
+        # Évolutions du schéma : une colonne ne s'ajoute que si elle manque.
+        colonnes = {c["name"] for c in conn.execute("PRAGMA table_info(transcriptions)")}
+        if "titre_auto" not in colonnes:        # 1 : titre laissé par défaut, à remplacer d'après le contenu
+            conn.execute("ALTER TABLE transcriptions ADD COLUMN titre_auto INTEGER NOT NULL DEFAULT 0")
+        if "fichier_range" not in colonnes:     # chemin du compte rendu Word déposé dans le dossier de rangement
+            conn.execute("ALTER TABLE transcriptions ADD COLUMN fichier_range TEXT NOT NULL DEFAULT ''")
     conn.close()
 
 

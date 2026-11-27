@@ -14,6 +14,7 @@ Routes :
   POST /t/{id}/effacer-texte      efface le texte intégral (minimisation) ; la synthèse reste
   POST /t/{id}/supprimer          supprime la transcription, sa synthèse et son journal
   GET  /t/{id}/word               la synthèse en Word (?texte=1 : avec le texte intégral)
+  POST /t/{id}/titre              change le titre (et le nom du compte rendu rangé)
   POST /t/{id}/ranger             dépose le compte rendu Word dans le dossier de rangement
   POST /reglages/dossier          choisit (fenêtre de Windows) ou oublie le dossier de rangement
   GET  /api/t/{id}                état en JSON pour le suivi (chrono, niveaux, progression)
@@ -27,6 +28,7 @@ Sécurité locale : le serveur n'écoute que sur 127.0.0.1 ; `verifier_provenanc
 from __future__ import annotations
 
 import re
+import sqlite3  # noqa: F401
 import threading
 import time
 import unicodedata
@@ -155,8 +157,11 @@ def enregistrement_en_cours() -> int | None:
     return enregistrement.transcription_id if enregistrement is not None else None
 
 
+TITRE_PAR_DEFAUT = re.compile(r"^Rendez-vous du \d\d/\d\d/\d{4}( à \d\d h \d\d)?$")
+
+
 def lire_champs(form) -> dict:
-    return {"titre": champ(form, "titre") or f"Rendez-vous du {date_fr(base.maintenant())}",
+    return {"titre": champ(form, "titre") or f"Rendez-vous du {date_fr(base.maintenant(), True)}",
             "client": champ(form, "client"), "dossier": champ(form, "dossier"),
             "participants": champ(form, "participants")}
 
@@ -170,6 +175,9 @@ def creer_ligne(conn, champs: dict, source: str, statut: str, accord_le: str = "
         {**champs, "source": source, "fichier_origine": fichier_origine, "accord_le": accord_le, "statut": statut,
          "etape": "En attente de transcription…" if statut == "en attente" else "", "cree_le": instant,
          "modifie_le": instant})
+    # Titre laissé tel que proposé : Got it! le remplacera par l'objet de l'entretien, une fois la synthèse faite.
+    conn.execute("UPDATE transcriptions SET titre_auto = ? WHERE id = ?",
+                 (1 if TITRE_PAR_DEFAUT.match(champs["titre"]) else 0, curseur.lastrowid))
     return curseur.lastrowid
 
 
@@ -238,7 +246,7 @@ def nouvelle(request: Request):
     information = base.reglage(conn, "information") or traitement.INFORMATION_DEFAUT
     environnement = traitement.environnement(conn)
     conn.close()
-    return rendre(request, "nouvelle.html", titre=f"Rendez-vous du {date_fr(base.maintenant())}",
+    return rendre(request, "nouvelle.html", titre=f"Rendez-vous du {date_fr(base.maintenant(), True)}",
                   peripheriques=audio.peripheriques(), information=information, environnement=environnement,
                   en_cours=enregistrement_en_cours(), extensions=",".join(audio.EXTENSIONS_AUDIO))
 
@@ -458,6 +466,35 @@ async def corriger_synthese(request: Request, tid: int):
     finally:
         conn.close()
     return page(tid, "La synthèse corrigée est enregistrée.")
+
+
+@app.post("/t/{tid}/titre")
+async def renommer(request: Request, tid: int):
+    """Change le titre d'une transcription ; son compte rendu rangé, s'il existe, change de nom avec elle."""
+    form = await request.form()
+    titre = " ".join(champ(form, "titre").split())[:120]
+    if not titre:
+        raise HTTPException(400, "Le titre ne peut pas être vide.")
+    with transaction() as conn:
+        t = charger(conn, tid)
+        if titre == t["titre"]:
+            return page(tid)
+        traitement.maj(conn, tid, titre=titre, titre_auto=0)
+        base.journaliser(conn, tid, f"titre modifié : « {titre} »")
+    if t["statut"] == "terminée":
+        conn = base.connexion()
+        try:
+            if t["fichier_range"]:
+                try:
+                    rangement.ranger(conn, tid)
+                except RuntimeError as erreur:
+                    with conn:
+                        base.journaliser(conn, tid, f"compte rendu non renommé : {str(erreur)[:300]}")
+            else:
+                rangement.ranger_si_demande(conn, tid)
+        finally:
+            conn.close()
+    return page(tid, "Le titre est modifié.")
 
 
 @app.post("/t/{tid}/ranger")
