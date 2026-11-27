@@ -7,6 +7,7 @@ Routes :
   POST /importer                  transcrit un fichier audio envoyé par le navigateur
   GET  /t/{id}                    suivi en direct, puis synthèse et texte intégral
   POST /t/{id}/arreter            arrête l'enregistrement et met la transcription en file
+  POST /t/{id}/sources            change de micro ou de sortie sans arrêter l'enregistrement
   POST /t/{id}/abandonner         arrête ou retire de la file sans transcrire, efface l'audio
   POST /t/{id}/relancer           reprend après une erreur ou une coupure, ou rédige la synthèse
   POST /t/{id}/synthese           enregistre la synthèse corrigée à la main
@@ -322,7 +323,12 @@ def fiche(request: Request, tid: int, message: str = "", corriger: int = 0):
     conn = base.connexion()
     choix = rangement.reglages(conn)
     conn.close()
+    en_direct = None
+    if actif:       # de quoi changer de micro ou de sortie sans arrêter
+        en_direct = {"peripheriques": audio.peripheriques(), "micro": enregistrement.id_micro,
+                     "sortie": enregistrement.id_sortie}
     return rendre(request, "fiche.html", t=t, journal=journal, message=message, actif=actif, rangement=choix,
+                  en_direct=en_direct,
                   corriger=bool(corriger) and t["statut"] == "terminée",
                   ecoule=time.time() - enregistrement.debut if actif else 0)
 
@@ -348,6 +354,45 @@ def arreter_enregistrement(tid: int):
         base.journaliser(conn, tid, commentaire)
     traitement.mettre_en_file(tid)
     return page(tid)
+
+
+@app.post("/t/{tid}/sources")
+async def changer_de_sources(request: Request, tid: int):
+    """Change de micro ou de sortie pendant l'enregistrement, sans l'arrêter."""
+    form = await request.form()
+    enregistrement = _enregistrement
+    if enregistrement is None or enregistrement.transcription_id != tid:
+        raise HTTPException(400, "Cet enregistrement n'est plus en cours.")
+    connus = audio.peripheriques()
+    micro, sortie = champ(form, "micro"), champ(form, "sortie")
+    if micro not in [identifiant for identifiant, _ in connus["micros"]]:
+        raise HTTPException(400, "Ce micro n'est plus branché : choisissez-en un autre. L'enregistrement continue.")
+    if sortie and sortie not in [identifiant for identifiant, _ in connus["sorties"]]:
+        raise HTTPException(400, "Cette sortie n'est plus branchée : choisissez-en une autre. L'enregistrement "
+                                 "continue.")
+    noms = dict(connus["micros"] + connus["sorties"])
+    try:
+        with _verrou:
+            if _enregistrement is not enregistrement:
+                raise RuntimeError("l'enregistrement vient de s'arrêter")
+            changes = enregistrement.changer(micro, sortie)
+    except RuntimeError as erreur:
+        return page(tid, f"Rien n'a changé : {erreur}.")
+    if not changes:
+        return page(tid, "Ce sont déjà les sources de l'enregistrement.")
+    details = []
+    if "micro" in changes:
+        details.append(f"micro : {noms.get(micro, micro)}")
+    if "ordinateur" in changes:
+        details.append(f"son de l'ordinateur : {noms.get(sortie, sortie)}" if sortie
+                       else "son de l'ordinateur : plus capté")
+    with transaction() as conn:
+        if sortie:      # la source affichée garde la trace d'une partie en visio
+            traitement.maj(conn, tid, source="micro et ordinateur")
+        base.journaliser(conn, tid, f"changement en cours d'enregistrement, à "
+                                    f"{traitement.horodatage(time.time() - enregistrement.debut)} ; "
+                                    + " ; ".join(details))
+    return page(tid, "C'est changé, l'enregistrement continue : " + " ; ".join(details) + ".")
 
 
 @app.post("/t/{tid}/abandonner")
@@ -483,7 +528,8 @@ def etat(tid: int):
     if enregistrement is not None and enregistrement.transcription_id == tid:
         reponse.update(ecoule=round(time.time() - enregistrement.debut, 1),
                        niveau_micro=round(enregistrement.niveau_micro, 4),
-                       niveau_ordinateur=round(enregistrement.niveau_ordinateur, 4), alerte=enregistrement.alerte)
+                       niveau_ordinateur=round(enregistrement.niveau_ordinateur, 4), alerte=enregistrement.alerte,
+                       avec_ordinateur=enregistrement.avec_ordinateur)
     return reponse
 
 

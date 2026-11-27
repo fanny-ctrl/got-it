@@ -287,6 +287,9 @@ table.liste .date { white-space: nowrap; color: var(--discret); font-size: 13px;
 .proprietes dd { margin: 0; }
 
 .direct { background: var(--feuille); border: 1px solid var(--filet); border-radius: 3px; padding: 30px 34px; }
+.changer { margin: 22px 0 6px; padding-top: 4px; border-top: 1px solid var(--filet); }
+.changer h3 { margin-top: 18px; }
+.changer label { margin: 10px 0 14px; }
 .chrono {
   font-family: var(--titres);
   font-size: 76px;

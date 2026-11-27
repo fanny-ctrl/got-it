@@ -26,12 +26,33 @@
       <p class="chrono" id="chrono">{{ ecoule|horodatage }}</p>
       <div class="niveaux">
         <span>Micro</span><div class="niveau"><span id="niveau-micro"></span></div>
-        {% if t.source == 'micro et ordinateur' %}
+        {% if en_direct.sortie %}
         <span>Son de l'ordinateur</span><div class="niveau"><span id="niveau-ordinateur"></span></div>
         {% endif %}
       </div>
       <p class="message" id="alerte" hidden></p>
-      <p class="discret">Les barres bougent quand il y a du son. Si celle du micro reste vide alors que vous parlez, vérifiez le micro choisi et, {% if mac %}dans Réglages Système (Confidentialité et sécurité, Microphone), que Terminal y est autorisé.{% else %}dans les paramètres de Windows (Confidentialité, Microphone), que les applications de bureau peuvent l'utiliser.{% endif %}{% if t.source == 'micro et ordinateur' %} Si celle de l'ordinateur reste vide quand votre interlocuteur parle, la sortie choisie n'est pas celle où vous l'entendez&nbsp;: abandonnez et recommencez avec l'autre sortie.{% endif %}</p>
+      {% set p = en_direct.peripheriques %}
+      <form class="formulaire changer" method="post" action="/t/{{ t.id }}/sources">
+        <h3>Changer de micro ou de sortie</h3>
+        <p class="discret">Casque branché en cours de route, autre micro, passage en visio&nbsp;: l'enregistrement ne s'arrête pas.</p>
+        <div class="deux-colonnes">
+          <label>Micro
+            <select name="micro">
+              {% for identifiant, nom in p.micros %}<option value="{{ identifiant }}" {% if identifiant == en_direct.micro %}selected{% endif %}>{{ nom }}</option>{% endfor %}
+              {% if en_direct.micro not in p.micros|map(attribute=0) %}<option value="{{ en_direct.micro }}" selected>Micro actuel (débranché)</option>{% endif %}
+            </select>
+          </label>
+          <label>Son de l'ordinateur
+            <select name="sortie">
+              <option value="">Ne pas le capter</option>
+              {% for identifiant, nom in p.sorties %}<option value="{{ identifiant }}" {% if identifiant == en_direct.sortie %}selected{% endif %}>{{ nom }}</option>{% endfor %}
+            </select>
+          </label>
+        </div>
+        <button class="bouton" type="submit">Appliquer le changement</button>
+        <a class="bouton petit" href="/t/{{ t.id }}">Actualiser la liste</a>
+      </form>
+      <p class="discret">Les barres bougent quand il y a du son. Si celle du micro reste vide alors que vous parlez, vérifiez le micro choisi et, {% if mac %}dans Réglages Système (Confidentialité et sécurité, Microphone), que Terminal y est autorisé.{% else %}dans les paramètres de Windows (Confidentialité, Microphone), que les applications de bureau peuvent l'utiliser.{% endif %}{% if en_direct.sortie %} Si celle de l'ordinateur reste vide quand votre interlocuteur parle, la sortie choisie n'est pas celle où vous l'entendez&nbsp;: changez-la ci-dessous.{% endif %}</p>
       <div class="actions">
         <form method="post" action="/t/{{ t.id }}/arreter"><button class="bouton principal" type="submit">■ Arrêter et transcrire</button></form>
         <form method="post" action="/t/{{ t.id }}/abandonner" onsubmit="return confirm('Arrêter sans transcrire et effacer l\'enregistrement ?')"><button class="bouton danger" type="submit">Abandonner</button></form>

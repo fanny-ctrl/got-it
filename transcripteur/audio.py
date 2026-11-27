@@ -213,6 +213,9 @@ class Enregistreur:
         self.avec_ordinateur = bool(sortie)
         self.alerte = ""
         self._fin = threading.Event()
+        self._verrou = threading.RLock()      # le mélange et un changement de source ne se croisent pas
+        self.id_micro = micro
+        self.id_sortie = sortie
         self._reste_micro = VIDE
         self._reste_ordinateur = VIDE
 
@@ -247,6 +250,51 @@ class Enregistreur:
         self._melanger(final=True)
 
     def _melanger(self, final: bool = False) -> None:
+        with self._verrou:
+            self._ecrire(final)
+
+    def changer(self, micro: str, sortie: str) -> list[str]:
+        """Change de micro ou de sortie sans arrêter l'enregistrement (casque branché en cours de réunion,
+        passage du cabinet à la visio…). `sortie` vide : le son de l'ordinateur n'est plus capté.
+
+        La nouvelle source est ouverte d'abord ; si elle ne démarre pas, rien ne change et l'erreur remonte.
+        L'ancienne continue d'être enregistrée jusqu'à la bascule : il n'y a pas de trou dans l'audio.
+        Renvoie ce qui a changé ('micro', 'ordinateur'), pour le journal."""
+        nouvelles: dict[str, Source | None] = {}
+        if micro != self.id_micro:
+            nouvelles["micro"] = _ouvrir_source("micro", micro, boucle=False)
+        if sortie != self.id_sortie:
+            nouvelles["ordinateur"] = _ouvrir_source("ordinateur", sortie, boucle=True) if sortie else None
+        ouvertes = [s for s in nouvelles.values() if s is not None]
+        for source in ouvertes:
+            source.start()
+        for source in ouvertes:
+            source.prete.wait(10)
+        for nom, source in nouvelles.items():
+            if source is not None and (source.erreur or not source.prete.is_set()):
+                for autre in ouvertes:
+                    autre.fin.set()
+                quoi = "ce micro ne démarre pas" if nom == "micro" else "le son de cette sortie ne peut pas être capté"
+                raise RuntimeError(f"{quoi} ({source.erreur or 'pas de réponse'}) : l'enregistrement continue "
+                                   "comme avant")
+        anciennes = []
+        with self._verrou:
+            self._ecrire(final=True)        # tout ce que les anciennes sources ont livré est écrit
+            if "micro" in nouvelles:
+                anciennes.append(self.micro)
+                self.micro, self.id_micro, self._reste_micro = nouvelles["micro"], micro, VIDE
+            if "ordinateur" in nouvelles:
+                anciennes.append(self.ordinateur)
+                self.ordinateur, self.id_sortie, self._reste_ordinateur = nouvelles["ordinateur"], sortie, VIDE
+                self.avec_ordinateur = bool(sortie)
+                self.niveau_ordinateur = 0.0
+            self.alerte = ""
+        for source in anciennes:
+            if source is not None:
+                source.fin.set()
+        return list(nouvelles)
+
+    def _ecrire(self, final: bool = False) -> None:
         """Écrit ce que les sources ont livré. Avec deux sources, on avance au rythme de la plus lente, sans
         jamais attendre plus d'une demi-seconde : une source muette ou débranchée est remplacée par du silence."""
         self._reste_micro = np.concatenate([self._reste_micro, self.micro.prendre()])
