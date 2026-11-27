@@ -288,18 +288,25 @@ def rediger_synthese(modele: str, trame: str, contexte: str, texte: str, signale
                        "ni en ajouter :\n\n" + "\n\n---\n\n".join(notes))
 
 
-CONSIGNE_TITRE = ("Tu donnes un titre court à la note d'un rendez-vous d'avocat. Réponds par le titre seul, sur "
-                  "une seule ligne : 4 à 9 mots, en français, sans guillemets, sans point final, sans date. "
-                  "Commence par le nom du client s'il est donné, sinon directement par l'objet précis de l'entretien, sans écrire le mot client. Des mots séparés par des espaces. N'invente rien.")
+CONSIGNE_TITRE = ("Tu donnes un titre à la note d'un rendez-vous d'avocat. Réponds par le titre seul, sur une seule "
+                  "ligne : une phrase nominale de 4 à 9 mots, écrite normalement en français avec des espaces et "
+                  "des accents, sans guillemets, sans point final, sans date. Si le nom du client est donné, "
+                  "commence par lui, suivi d'une virgule ; sinon commence par l'objet. N'invente rien.\n"
+                  "Exemples de forme : « Maison Verdier, résiliation du bail commercial » ; "
+                  "« Dépôt de marque et choix des classes ».")
 
 
 def nettoyer_titre(brut: str) -> str:
     """La première ligne utile de la réponse du modèle, sans guillemets ni étoiles ; '' si elle ne vaut rien."""
     for ligne in (brut or "").splitlines():
         titre = ligne.strip().strip('"«»*#\'`’ ').removeprefix("Titre :").removeprefix("Titre:").strip().rstrip(".")
+        if " " not in titre:     # mots collés par des tirets ou des tirets bas : on les sépare
+            titre = titre.replace("_", " ").replace("-", " ")
         titre = " ".join(titre.replace("_", " ").split())
         if len(titre) >= 4:
-            return titre[:90].rstrip(" ,;:-")
+            if len(titre) > 90:        # coupé à la fin d'un mot, jamais au milieu
+                titre = titre[:90].rsplit(" ", 1)[0]
+            return titre.rstrip(" ,;:-(")
     return ""
 
 
